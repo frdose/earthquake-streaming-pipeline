@@ -2,6 +2,8 @@
 
 A streaming data pipeline that ingests earthquake events from the [USGS API](https://earthquake.usgs.gov/fdsnws/event/1/), groups them into seismic zones, flags unusually strong events, and shows the results on a web dashboard. Built for a Big Data Technologies course.
 
+![TREMOR dashboard: world map of clustered earthquakes with filters, anomaly alerts, active seismic zones, and a magnitude chart](docs/dashboard.jpg)
+
 ## Architecture
 
 ```
