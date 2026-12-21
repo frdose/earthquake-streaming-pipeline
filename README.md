@@ -54,3 +54,11 @@ To stop everything, run `docker compose down`. Add `-v` to delete the stored res
 ## Data source
 
 Earthquake data from the U.S. Geological Survey (USGS) Earthquake Hazards Program.
+
+## Credits
+
+Created by:
+
+- Rana Alsattari
+- Raghad Tarkhan
+- Frdose Babiker
