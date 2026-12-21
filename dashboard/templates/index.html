@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TREMOR — Real-Time Earthquake Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --c:#00ffe7;--r:#ff2d55;--a:#ffb800;--g:#00ff88;--p:#bf5fff;
+  --bg:#020608;--gl:rgba(4,16,20,0.9);--br:rgba(0,255,231,0.15);--tx:#b0d8d8;
+  --mo:'Share Tech Mono',monospace;--di:'Orbitron',monospace
+}
+body{background:var(--bg);color:var(--tx);font-family:var(--mo);height:100vh;overflow:hidden}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,231,0.01) 2px,rgba(0,255,231,0.01) 4px)}
+#map{position:fixed;inset:0;z-index:1}
+.leaflet-container{background:#020608!important}
+.leaflet-tile{filter:brightness(0.22) saturate(0.15) hue-rotate(160deg) contrast(1.3)}
+.leaflet-control-attribution{display:none}
+.leaflet-popup-content-wrapper{background:#020c10;border:1px solid var(--br);border-radius:3px;color:var(--tx)}
+.leaflet-popup-tip{background:#020c10}
+
+/* header */
+header{position:fixed;top:0;left:0;right:0;z-index:200;height:50px;
+  display:flex;align-items:center;justify-content:space-between;padding:0 20px;
+  background:var(--gl);border-bottom:1px solid var(--br);backdrop-filter:blur(20px)}
+.logo{font-family:var(--di);font-size:14px;font-weight:900;letter-spacing:0.2em;color:var(--c)}
+.sub{font-size:8px;letter-spacing:0.12em;color:rgba(0,255,231,0.3);margin-top:2px}
+.live{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--g)}
+.dot{width:7px;height:7px;background:var(--g);border-radius:50%;animation:blink 1.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+#clk{font-size:10px;color:rgba(176,216,216,0.35);margin-left:16px}
+
+/* stats */
+.sbar{position:fixed;top:50px;left:0;right:0;z-index:200;display:flex;
+  background:rgba(2,6,8,0.8);border-bottom:1px solid var(--br);backdrop-filter:blur(10px)}
+.si{flex:1;padding:6px 12px;border-right:1px solid var(--br);display:flex;align-items:center;gap:8px}
+.si:last-child{border-right:none}
+.sv{font-family:var(--di);font-size:16px;font-weight:700;line-height:1}
+.sl{font-size:7px;letter-spacing:0.1em;color:rgba(176,216,216,0.3);margin-top:2px;text-transform:uppercase}
+.cc{color:var(--c)}.gc{color:var(--g)}.rc{color:var(--r)}.ac{color:var(--a)}.pc{color:var(--p)}
+
+/* panels */
+.pn{position:fixed;z-index:200;background:var(--gl);border:1px solid var(--br);backdrop-filter:blur(20px);border-radius:3px}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-bottom:1px solid var(--br)}
+.pt{font-size:8px;letter-spacing:0.18em;text-transform:uppercase;color:var(--c)}
+.bx{font-size:8px;padding:2px 5px;border:1px solid currentColor;border-radius:2px;font-family:var(--di)}
+.xb{background:none;border:none;color:rgba(176,216,216,0.4);cursor:pointer;font-size:13px;padding:0 3px}
+.xb:hover{color:var(--r)}
+.cor{position:absolute;width:7px;height:7px;border-color:var(--c);border-style:solid;opacity:0.4}
+.tl{top:-1px;left:-1px;border-width:1px 0 0 1px}
+.tr{top:-1px;right:-1px;border-width:1px 1px 0 0}
+.bl{bottom:-1px;left:-1px;border-width:0 0 1px 1px}
+.br2{bottom:-1px;right:-1px;border-width:0 1px 1px 0}
+
+/* controls */
+#pc{top:108px;left:14px;width:218px}
+.cs{padding:9px 11px;border-bottom:1px solid rgba(0,255,231,0.06)}
+.cl{font-size:7px;letter-spacing:0.12em;color:rgba(176,216,216,0.3);text-transform:uppercase;margin-bottom:5px;display:block}
+.sl2{width:100%;height:3px;appearance:none;background:rgba(0,255,231,0.12);border-radius:2px;outline:none;cursor:pointer}
+.sl2::-webkit-slider-thumb{appearance:none;width:11px;height:11px;border-radius:50%;background:var(--c);cursor:pointer}
+.si2{width:100%;background:rgba(0,255,231,0.04);border:1px solid var(--br);color:var(--tx);
+  font-family:var(--mo);font-size:9px;padding:5px 7px;border-radius:2px;outline:none}
+.si2::placeholder{color:rgba(176,216,216,0.18)}
+.tr2{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.tl2{font-size:9px}
+.tg{position:relative;width:30px;height:15px;cursor:pointer}
+.tg input{opacity:0;width:0;height:0}
+.tt{position:absolute;inset:0;background:rgba(255,255,255,0.06);border:1px solid var(--br);border-radius:8px;transition:all 0.2s}
+.tg input:checked+.tt{background:rgba(0,255,231,0.18);border-color:var(--c)}
+.th2{position:absolute;top:2px;left:2px;width:9px;height:9px;background:rgba(176,216,216,0.35);border-radius:50%;transition:all 0.2s}
+.tg input:checked~.th2{left:17px;background:var(--c)}
+.mb{display:flex;gap:3px}
+.mb2{flex:1;font-family:var(--mo);font-size:7px;padding:3px;border:1px solid var(--br);
+  background:transparent;color:rgba(176,216,216,0.35);cursor:pointer;border-radius:2px;transition:all 0.2s;text-transform:uppercase}
+.mb2.on{border-color:var(--c);color:var(--c);background:rgba(0,255,231,0.07)}
+.ab{width:100%;font-family:var(--mo);font-size:7px;letter-spacing:0.09em;padding:5px;
+  border:1px solid var(--br);background:rgba(0,255,231,0.04);color:rgba(176,216,216,0.4);
+  cursor:pointer;border-radius:2px;transition:all 0.2s;text-transform:uppercase;margin-top:4px}
+.ab:hover{border-color:var(--c);color:var(--c)}
+.rb{width:100%;font-family:var(--mo);font-size:7px;letter-spacing:0.09em;padding:5px;
+  border:1px solid rgba(255,45,85,0.25);background:rgba(255,45,85,0.04);color:rgba(255,45,85,0.5);
+  cursor:pointer;border-radius:2px;transition:all 0.2s;text-transform:uppercase}
+.rb:hover{border-color:var(--r);color:var(--r)}
+
+/* anomaly panel */
+#pa{top:108px;right:14px;width:270px;max-height:calc(100vh - 280px);display:flex;flex-direction:column}
+#pa.hd{display:none}
+.asc{overflow-y:auto;flex:1;padding:4px}
+.asc::-webkit-scrollbar{width:3px}
+.asc::-webkit-scrollbar-thumb{background:var(--br)}
+.ar{display:flex;align-items:flex-start;gap:7px;padding:6px 7px;border-left:2px solid transparent;
+  margin-bottom:2px;transition:all 0.2s;cursor:pointer;border-radius:2px}
+.ar:hover{border-left-color:var(--r);background:rgba(255,45,85,0.05)}
+.am{font-family:var(--di);font-size:11px;color:var(--r);min-width:36px;font-weight:700}
+.ap{font-size:9px;color:var(--tx);line-height:1.4}
+.aco{font-size:8px;color:rgba(176,216,216,0.28);margin-top:1px}
+
+/* detail panel */
+#pd{top:108px;right:14px;width:290px;max-height:calc(100vh - 120px);display:none;flex-direction:column}
+#pd.op{display:flex}
+.db{padding:12px;overflow-y:auto;flex:1}
+.db::-webkit-scrollbar{width:3px}
+.db::-webkit-scrollbar-thumb{background:var(--br)}
+.dm{font-family:var(--di);font-size:34px;font-weight:900;line-height:1;margin-bottom:3px}
+.dl{color:var(--c)}.dm2{color:var(--a)}.dh{color:var(--r)}
+.dg{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
+.dc{background:rgba(0,255,231,0.03);border:1px solid rgba(0,255,231,0.07);border-radius:3px;padding:7px 9px}
+.dcl{font-size:7px;letter-spacing:0.1em;color:rgba(176,216,216,0.28);text-transform:uppercase;margin-bottom:3px}
+.dcv{font-size:12px;color:var(--tx)}
+.ds{margin-top:10px}
+.dst{font-size:7px;letter-spacing:0.14em;color:rgba(176,216,216,0.28);text-transform:uppercase;
+  margin-bottom:6px;border-bottom:1px solid rgba(0,255,231,0.05);padding-bottom:3px}
+.dr{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid rgba(0,255,231,0.03)}
+.drl{font-size:8px;color:rgba(176,216,216,0.35)}
+.drv{font-size:8px;color:var(--tx)}
+.ab2{background:rgba(255,45,85,0.08);border:1px solid rgba(255,45,85,0.25);border-radius:3px;
+  padding:7px 10px;margin-bottom:10px;font-size:8px;color:var(--r);line-height:1.5}
+.fb{width:100%;font-family:var(--mo);font-size:8px;letter-spacing:0.09em;padding:6px;
+  border:1px solid rgba(0,255,231,0.25);background:rgba(0,255,231,0.05);color:var(--c);
+  cursor:pointer;border-radius:2px;text-transform:uppercase;margin-top:10px}
+.fb:hover{background:rgba(0,255,231,0.1)}
+.nb{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(0,255,231,0.03);cursor:pointer}
+.nb:hover{background:rgba(0,255,231,0.03)}
+.np{font-size:8px;color:rgba(176,216,216,0.45);flex:1}
+.nm{font-size:8px;color:var(--a);min-width:30px;text-align:right}
+
+/* charts panel */
+#pch{bottom:14px;left:14px;width:500px}
+.gb{font-family:var(--mo);font-size:7px;letter-spacing:0.07em;padding:3px 6px;
+  border:1px solid var(--br);background:transparent;color:rgba(176,216,216,0.3);
+  cursor:pointer;border-radius:2px;transition:all 0.2s;text-transform:uppercase}
+.gb.on{border-color:var(--c);color:var(--c);background:rgba(0,255,231,0.07)}
+.gb:hover:not(.on){border-color:rgba(0,255,231,0.25);color:rgba(176,216,216,0.55)}
+.gw{padding:10px 12px;position:relative;height:180px}
+.gs{position:absolute;top:28px;left:12px;right:12px;bottom:8px}
+.gs.hd{display:none}
+.clb{font-size:7px;letter-spacing:0.12em;color:rgba(176,216,216,0.28);text-transform:uppercase;margin-bottom:4px}
+
+/* zones panel */
+#pz{bottom:14px;right:14px;width:248px}
+.zl{padding:4px;overflow-y:auto;max-height:145px}
+.zl::-webkit-scrollbar{width:3px}
+.zl::-webkit-scrollbar-thumb{background:var(--br)}
+.zr{display:flex;align-items:center;gap:6px;padding:4px 5px;margin-bottom:1px;
+  cursor:pointer;border-radius:2px;transition:background 0.15s}
+.zr:hover{background:rgba(0,255,231,0.04)}
+.zd{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.zn{font-size:8px;flex:1}
+.zb{width:50px;height:3px;background:rgba(255,255,255,0.04);border-radius:2px;overflow:hidden}
+.zf{height:100%;border-radius:2px}
+.zc{font-size:8px;color:rgba(176,216,216,0.3);min-width:20px;text-align:right}
+
+/* compare panel */
+#pco{top:108px;left:14px;width:218px;display:none}
+#pco.op{display:block}
+.ct{width:100%;border-collapse:collapse}
+.ct th{font-size:7px;letter-spacing:0.09em;color:rgba(176,216,216,0.35);text-transform:uppercase;
+  padding:3px 5px;border-bottom:1px solid rgba(0,255,231,0.07);text-align:left}
+.ct td{font-size:8px;padding:3px 5px;border-bottom:1px solid rgba(0,255,231,0.03);color:var(--tx)}
+.ct td:first-child{color:rgba(176,216,216,0.4)}
+.ok{color:var(--g)!important}.no{color:var(--r)!important}.md{color:var(--a)!important}
+
+.em{font-size:9px;color:rgba(176,216,216,0.18);text-align:center;padding:12px;letter-spacing:0.08em}
+.hd{display:none!important}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header>
+  <div><div class="logo">TREMOR</div><div class="sub">REAL-TIME EARTHQUAKE MONITOR · DBSCAN + KMEANS CLUSTER DETECTION</div></div>
+  <div style="display:flex;align-items:center">
+    <div class="live"><div class="dot"></div>STREAMING LIVE</div>
+    <div id="clk"></div>
+  </div>
+</header>
+
+<div class="sbar">
+  <div class="si"><div style="font-size:14px;width:20px;text-align:center" class="cc">⬡</div><div><div class="sv cc" id="st">—</div><div class="sl">Total Events</div></div></div>
+  <div class="si"><div style="font-size:14px;width:20px;text-align:center" class="gc">◈</div><div><div class="sv gc" id="sz">—</div><div class="sl">DBSCAN Zones</div></div></div>
+  <div class="si"><div style="font-size:14px;width:20px;text-align:center" class="rc">⚠</div><div><div class="sv rc" id="san">—</div><div class="sl">Anomalies</div></div></div>
+  <div class="si"><div style="font-size:14px;width:20px;text-align:center" class="ac">◎</div><div><div class="sv ac" id="sav">—</div><div class="sl">Avg Magnitude</div></div></div>
+  <div class="si"><div style="font-size:14px;width:20px;text-align:center" class="rc">▲</div><div><div class="sv rc" id="smx">—</div><div class="sl">Max Magnitude</div></div></div>
+  <div class="si"><div style="font-size:14px;width:20px;text-align:center" class="pc">⬡</div><div><div class="sv pc">5</div><div class="sl">KMeans Clusters</div></div></div>
+</div>
+
+<!-- Controls -->
+<div class="pn" id="pc">
+  <div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br2"></div>
+  <div class="ph"><div class="pt">⬡ Filters</div><div id="sc" style="font-size:8px;color:rgba(176,216,216,0.28)">all</div></div>
+  <div class="cs">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+      <span class="cl" style="margin:0">Min magnitude</span>
+      <span style="font-family:var(--di);font-size:10px;color:var(--c)" id="mv">M1+</span>
+    </div>
+    <input type="range" class="sl2" id="ms" min="1" max="7" step="0.5" value="1" oninput="onF()">
+  </div>
+  <div class="cs">
+    <div class="tr2"><span class="tl2">Anomalies only</span><label class="tg"><input type="checkbox" id="ta" onchange="onF()"><div class="tt"></div><div class="th2"></div></label></div>
+    <div class="tr2" style="margin:0"><span class="tl2">Hide noise points</span><label class="tg"><input type="checkbox" id="tn" onchange="onF()"><div class="tt"></div><div class="th2"></div></label></div>
+  </div>
+  <div class="cs">
+    <span class="cl">Color by</span>
+    <div class="mb">
+      <button class="mb2 on" id="bd" onclick="setMode('dbscan')">DBSCAN</button>
+      <button class="mb2" id="bk" onclick="setMode('kmeans')">KMeans</button>
+      <button class="mb2" id="bm" onclick="setMode('mag')">Mag</button>
+    </div>
+  </div>
+  <div class="cs">
+    <span class="cl">Search location</span>
+    <input type="text" class="si2" id="si" placeholder="e.g. Japan, Tonga..." oninput="onF()">
+  </div>
+  <div style="padding:9px 11px">
+    <button class="rb" onclick="resetF()">Reset all filters</button>
+    <button class="ab" onclick="togCmp()">Algorithm comparison</button>
+  </div>
+</div>
+
+<!-- Compare -->
+<div class="pn" id="pco">
+  <div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br2"></div>
+  <div class="ph"><div class="pt">Algorithm Comparison</div><button class="xb" onclick="togCmp()">x</button></div>
+  <div style="padding:9px 11px">
+    <table class="ct">
+      <thead><tr><th>Metric</th><th>DBSCAN</th><th>KMeans</th></tr></thead>
+      <tbody>
+        <tr><td>Zones found</td><td class="ok" id="czn">—</td><td class="md">5 fixed</td></tr>
+        <tr><td>Speed</td><td class="md">~8 sec</td><td class="ok">~1 sec</td></tr>
+        <tr><td>Handles noise</td><td class="ok">Yes</td><td class="no">No</td></tr>
+        <tr><td>Needs k</td><td class="ok">No</td><td class="no">Yes</td></tr>
+        <tr><td>Geospatial</td><td class="ok">Best</td><td class="md">Partial</td></tr>
+        <tr><td>Noise pts</td><td class="ok" id="cno">—</td><td class="no">None</td></tr>
+      </tbody>
+    </table>
+    <div style="border-top:1px solid rgba(0,255,231,0.07);margin:8px 0 5px"></div>
+    <span class="cl">Anomaly Detection</span>
+    <table class="ct">
+      <tbody>
+        <tr><td>Method</td><td class="md">Mean + 2×Std</td></tr>
+        <tr><td>Total events</td><td id="cto">—</td></tr>
+        <tr><td>Anomalies</td><td class="no" id="can">—</td></tr>
+        <tr><td>Rate</td><td class="md" id="crt">—</td></tr>
+        <tr><td>Max mag</td><td class="no" id="cmx">—</td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:7px;font-size:6px;color:rgba(176,216,216,0.18)">eps=2.0 · min_samples=3 · k=5</div>
+  </div>
+</div>
+
+<!-- Detail -->
+<div class="pn" id="pd">
+  <div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br2"></div>
+  <div class="ph"><div class="pt">⬡ Event Detail</div><button class="xb" onclick="closeD()">x</button></div>
+  <div class="db" id="dbody"></div>
+</div>
+
+<!-- Anomalies -->
+<div class="pn" id="pa">
+  <div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br2"></div>
+  <div class="ph"><div class="pt">⚠ Anomaly Alerts</div><div class="bx rc" id="aco">0</div></div>
+  <div class="asc" id="alist"><div class="em">AWAITING DATA STREAM...</div></div>
+</div>
+
+<!-- Charts -->
+<div class="pn" id="pch">
+  <div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br2"></div>
+  <div class="ph" style="gap:6px;flex-wrap:wrap">
+    <div class="pt">Analytics</div>
+    <div style="display:flex;gap:3px;flex-wrap:wrap">
+      <button class="gb on" id="gb0" onclick="showG(0)">Mag dist</button>
+      <button class="gb" id="gb1" onclick="showG(1)">KMeans</button>
+      <button class="gb" id="gb2" onclick="showG(2)">Depth</button>
+      <button class="gb" id="gb3" onclick="showG(3)">Locations</button>
+      <button class="gb" id="gb4" onclick="showG(4)">Mag vs depth</button>
+    </div>
+  </div>
+  <div class="gw">
+    <div class="clb" id="glbl">Magnitude distribution</div>
+    <div class="gs" id="gs0"><canvas id="ch0"></canvas></div>
+    <div class="gs hd" id="gs1"><canvas id="ch1"></canvas></div>
+    <div class="gs hd" id="gs2"><canvas id="ch2"></canvas></div>
+    <div class="gs hd" id="gs3"><canvas id="ch3"></canvas></div>
+    <div class="gs hd" id="gs4"><canvas id="ch4"></canvas></div>
+  </div>
+</div>
+
+<!-- Zones -->
+<div class="pn" id="pz">
+  <div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br2"></div>
+  <div class="ph"><div class="pt">Active Seismic Zones</div><div class="bx gc" id="zcnt">0</div></div>
+  <div class="zl" id="zlist"><div class="em">SCANNING...</div></div>
+</div>
+
+<script>
+// clock
+setInterval(()=>{document.getElementById('clk').textContent=' '+new Date().toUTCString().slice(17,25)+' UTC'},1000);
+
+// map
+const map=L.map('map',{zoomControl:false,attributionControl:false,dragging:true,scrollWheelZoom:true}).setView([20,10],2);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+const COLS=['#00ffe7','#00ff88','#ffb800','#bf5fff','#ff6b35','#f72585','#4cc9f0','#7bed9f','#ffd32a','#ff4757'];
+const MCOLS=['#4cc9f0','#00ffe7','#00ff88','#ffb800','#ff6b35','#ff2d55'];
+let marks=L.layerGroup().addTo(map);
+let ALL=[];
+let MODE='dbscan';
+
+// chart base
+const BASE={responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},
+  scales:{x:{ticks:{color:'rgba(176,216,216,0.28)',font:{family:'Share Tech Mono',size:7}},grid:{color:'rgba(0,255,231,0.05)'}},
+          y:{ticks:{color:'rgba(176,216,216,0.28)',font:{family:'Share Tech Mono',size:7}},grid:{color:'rgba(0,255,231,0.05)'}}}};
+
+const C0=new Chart(document.getElementById('ch0'),{type:'bar',
+  data:{labels:['<2','2-3','3-4','4-5','5-6','6+'],datasets:[{data:[0,0,0,0,0,0],backgroundColor:'rgba(0,255,231,0.16)',borderColor:'#00ffe7',borderWidth:1}]},
+  options:JSON.parse(JSON.stringify(BASE))});
+
+const C1=new Chart(document.getElementById('ch1'),{type:'doughnut',
+  data:{labels:['C0','C1','C2','C3','C4'],datasets:[{data:[1,1,1,1,1],backgroundColor:COLS.slice(0,5),borderWidth:0}]},
+  options:{responsive:true,maintainAspectRatio:true,cutout:'58%',
+    plugins:{legend:{display:true,position:'right',labels:{color:'rgba(176,216,216,0.38)',font:{family:'Share Tech Mono',size:7},boxWidth:7,padding:4}}}}});
+
+const C2=new Chart(document.getElementById('ch2'),{type:'bar',
+  data:{labels:['0-70km','70-150km','150-300km','300km+'],datasets:[{data:[0,0,0,0],backgroundColor:'rgba(191,95,255,0.16)',borderColor:'#bf5fff',borderWidth:1}]},
+  options:JSON.parse(JSON.stringify(BASE))});
+
+const BASE2=JSON.parse(JSON.stringify(BASE));
+BASE2.indexAxis='y';
+const C3=new Chart(document.getElementById('ch3'),{type:'bar',
+  data:{labels:[],datasets:[{data:[],backgroundColor:'rgba(0,255,136,0.16)',borderColor:'#00ff88',borderWidth:1}]},
+  options:BASE2});
+
+const C4=new Chart(document.getElementById('ch4'),{type:'scatter',
+  data:{datasets:[
+    {label:'Normal',data:[],backgroundColor:'rgba(0,255,231,0.38)',pointRadius:2},
+    {label:'Anomaly',data:[],backgroundColor:'rgba(255,45,85,0.85)',pointRadius:3}
+  ]},
+  options:{responsive:true,maintainAspectRatio:true,
+    plugins:{legend:{display:true,labels:{color:'rgba(176,216,216,0.38)',font:{family:'Share Tech Mono',size:7},boxWidth:7,padding:4}}},
+    scales:{
+      x:{title:{display:true,text:'Magnitude',color:'rgba(176,216,216,0.28)',font:{family:'Share Tech Mono',size:7}},
+         ticks:{color:'rgba(176,216,216,0.28)',font:{family:'Share Tech Mono',size:7}},grid:{color:'rgba(0,255,231,0.05)'}},
+      y:{title:{display:true,text:'Depth km',color:'rgba(176,216,216,0.28)',font:{family:'Share Tech Mono',size:7}},
+         ticks:{color:'rgba(176,216,216,0.28)',font:{family:'Share Tech Mono',size:7}},grid:{color:'rgba(0,255,231,0.05)'}}}}});
+
+const CHARTS=[C0,C1,C2,C3,C4];
+const GLBLS=['Magnitude distribution','KMeans cluster split','Depth distribution','Top 10 locations','Magnitude vs depth'];
+
+function showG(i){
+  for(let j=0;j<5;j++){
+    document.getElementById('gs'+j).classList.toggle('hd',j!==i);
+    document.getElementById('gb'+j).classList.toggle('on',j===i);
+  }
+  document.getElementById('glbl').textContent=GLBLS[i];
+  CHARTS[i].resize();
+}
+
+// helpers
+function mgc(m){if(m<2)return MCOLS[0];if(m<3)return MCOLS[1];if(m<4)return MCOLS[2];if(m<5)return MCOLS[3];if(m<6)return MCOLS[4];return MCOLS[5]}
+function mgcl(m){if(m<4)return 'dl';if(m<6)return 'dm2';return 'dh'}
+function mgd(m){if(m<2)return 'Micro — not felt';if(m<4)return 'Minor — felt slightly';if(m<5)return 'Light — felt widely';if(m<6)return 'Moderate — some damage';if(m<7)return 'Strong — major damage';return 'Major — severe damage'}
+function dpd(d){if(!d)return 'Unknown';if(d<70)return 'Shallow (<70km)';if(d<300)return 'Intermediate';return 'Deep (>300km)'}
+function fmt(ts){if(!ts)return 'Unknown';try{return new Date(ts).toUTCString()}catch(e){return 'Unknown'}}
+
+// detail
+function openD(e){
+  document.getElementById('pa').classList.add('hd');
+  document.getElementById('pd').classList.add('op');
+  const nb=ALL.filter(x=>x.id!==e.id&&Math.abs((x.lat||0)-(e.lat||0))<5&&Math.abs((x.lon||0)-(e.lon||0))<5).sort((a,b)=>b.mag-a.mag).slice(0,5);
+  let html='';
+  if(e.is_anomaly) html+='<div class="ab2">⚠ ANOMALY DETECTED — Magnitude significantly above regional average</div>';
+  html+='<div class="dm '+mgcl(e.mag||0)+'">M'+(e.mag||'?')+'</div>';
+  html+='<div style="font-size:8px;color:rgba(176,216,216,0.35);margin-bottom:7px">'+mgd(e.mag||0)+'</div>';
+  html+='<div style="font-size:11px;color:var(--tx);margin-bottom:10px;line-height:1.5">'+(e.place||'Unknown location')+'</div>';
+  html+='<div class="dg">';
+  html+='<div class="dc"><div class="dcl">Latitude</div><div class="dcv">'+((e.lat||0).toFixed(4))+'°</div></div>';
+  html+='<div class="dc"><div class="dcl">Longitude</div><div class="dcv">'+((e.lon||0).toFixed(4))+'°</div></div>';
+  html+='<div class="dc"><div class="dcl">Depth</div><div class="dcv">'+((e.depth||0).toFixed(1))+' km</div></div>';
+  html+='<div class="dc"><div class="dcl">Depth type</div><div class="dcv" style="font-size:9px">'+dpd(e.depth)+'</div></div>';
+  html+='</div>';
+  html+='<div class="ds"><div class="dst">ML Classification</div>';
+  html+='<div class="dr"><span class="drl">DBSCAN zone</span><span class="drv" style="color:var(--c)">'+(e.seismic_zone||'—')+'</span></div>';
+  html+='<div class="dr"><span class="drl">DBSCAN label</span><span class="drv">'+(e.dbscan_cluster===-1?'Noise':'Cluster '+e.dbscan_cluster)+'</span></div>';
+  html+='<div class="dr"><span class="drl">KMeans cluster</span><span class="drv">C'+(e.kmeans_cluster||0)+'</span></div>';
+  html+='<div class="dr"><span class="drl">Anomaly flag</span><span class="drv" style="color:'+(e.is_anomaly?'var(--r)':'var(--g)')+'">'+(e.is_anomaly?'⚠ YES':'✓ NO')+'</span></div>';
+  html+='</div>';
+  html+='<div class="ds"><div class="dst">Event Info</div>';
+  html+='<div class="dr"><span class="drl">Event ID</span><span class="drv" style="font-size:7px">'+(e.id||'—')+'</span></div>';
+  html+='<div class="dr"><span class="drl">Time (UTC)</span><span class="drv" style="font-size:7px">'+fmt(e.time)+'</span></div>';
+  html+='</div>';
+  if(nb.length>0){
+    html+='<div class="ds"><div class="dst">Nearby events (±5°)</div>';
+    nb.forEach(n=>{
+      html+='<div class="nb" onclick="openD(ALL.find(x=>x.id===\''+n.id+'\'))">';
+      html+='<span class="np">'+(n.place||'Unknown').slice(0,30)+'</span>';
+      html+='<span class="nm">M'+n.mag+'</span></div>';
+    });
+    html+='</div>';
+  }
+  html+='<button class="fb" onclick="map.flyTo(['+(e.lat||0)+','+(e.lon||0)+'],7)">Fly to location on map</button>';
+  document.getElementById('dbody').innerHTML=html;
+}
+
+function closeD(){
+  document.getElementById('pd').classList.remove('op');
+  document.getElementById('pa').classList.remove('hd');
+}
+
+function togCmp(){
+  document.getElementById('pco').classList.toggle('op');
+  document.getElementById('pc').classList.toggle('hd');
+}
+
+// filters
+function setMode(m){
+  MODE=m;
+  ['bd','bk','bm'].forEach((id,i)=>document.getElementById(id).classList.toggle('on',['dbscan','kmeans','mag'][i]===m));
+  drawMap(getF());
+}
+
+function getF(){
+  const mn=parseFloat(document.getElementById('ms').value);
+  const ao=document.getElementById('ta').checked;
+  const hn=document.getElementById('tn').checked;
+  const sr=document.getElementById('si').value.toLowerCase().trim();
+  return ALL.filter(e=>{
+    if((e.mag||0)<mn)return false;
+    if(ao&&!e.is_anomaly)return false;
+    if(hn&&e.dbscan_cluster===-1)return false;
+    if(sr&&!(e.place||'').toLowerCase().includes(sr))return false;
+    return true;
+  });
+}
+
+function onF(){
+  const mn=parseFloat(document.getElementById('ms').value);
+  document.getElementById('mv').textContent='M'+mn+'+';
+  const f=getF();
+  document.getElementById('sc').textContent=f.length+' shown';
+  drawMap(f);
+}
+
+function resetF(){
+  document.getElementById('ms').value=1;
+  document.getElementById('mv').textContent='M1+';
+  document.getElementById('ta').checked=false;
+  document.getElementById('tn').checked=false;
+  document.getElementById('si').value='';
+  document.getElementById('sc').textContent='all';
+  drawMap(ALL);
+}
+
+function drawMap(evs){
+  marks.clearLayers();
+  evs.forEach(e=>{
+    if(!e.lat||!e.lon)return;
+    const isA=e.is_anomaly;
+    const isN=e.dbscan_cluster===-1;
+    let col;
+    if(MODE==='dbscan')col=isA?'#ff2d55':isN?'#2a3f4f':COLS[(e.dbscan_cluster||0)%COLS.length];
+    else if(MODE==='kmeans')col=COLS[(e.kmeans_cluster||0)%COLS.length];
+    else col=mgc(e.mag||0);
+    const mk=L.circleMarker([e.lat,e.lon],{
+      radius:Math.max(3,(e.mag||1)*2.2),
+      color:isA&&MODE==='dbscan'?'#ff2d55':'transparent',
+      weight:isA&&MODE==='dbscan'?1.5:0,
+      fillColor:col,fillOpacity:isA?0.95:isN?0.22:0.6
+    });
+    mk.on('click',ev=>{L.DomEvent.stopPropagation(ev);openD(e);});
+    mk.addTo(marks);
+  });
+}
+
+function fltZone(z){
+  const pts=ALL.filter(e=>e.seismic_zone===z);
+  if(!pts.length)return;
+  const lats=pts.map(e=>e.lat),lons=pts.map(e=>e.lon);
+  map.flyToBounds([[Math.min(...lats),Math.min(...lons)],[Math.max(...lats),Math.max(...lons)]],{padding:[40,40]});
+}
+
+// main refresh
+async function refresh(){
+  try{
+    const res=await fetch('/api/data');
+    if(!res.ok){console.error('HTTP',res.status);return;}
+    const d=await res.json();
+    const evs=d.events||[];
+    const stats=d.stats||{};
+    const anoms=d.anomalies||[];
+    const zones=d.zones||{};
+    if(!evs.length){console.log('no data yet');return;}
+    ALL=evs;
+    console.log('loaded',evs.length,'events');
+
+    // stats
+    document.getElementById('st').textContent=(stats.total||0).toLocaleString();
+    document.getElementById('sz').textContent=stats.zones||0;
+    document.getElementById('san').textContent=stats.anomalies||0;
+    document.getElementById('sav').textContent=stats.avg_mag||0;
+    document.getElementById('smx').textContent=stats.max_mag||0;
+
+    // map
+    drawMap(getF());
+
+    // compare
+    const noise=evs.filter(e=>e.dbscan_cluster===-1).length;
+    const rate=evs.length>0?((anoms.length/evs.length)*100).toFixed(1):'0';
+    document.getElementById('czn').textContent=(stats.zones||0)+' auto';
+    document.getElementById('cno').textContent=noise+' pts';
+    document.getElementById('cto').textContent=(stats.total||0).toLocaleString();
+    document.getElementById('can').textContent=anoms.length;
+    document.getElementById('crt').textContent=rate+'%';
+    document.getElementById('cmx').textContent='M'+(stats.max_mag||0);
+
+    // anomaly list
+    document.getElementById('aco').textContent=anoms.length;
+    if(anoms.length===0){
+      document.getElementById('alist').innerHTML='<div class="em">NO ANOMALIES DETECTED</div>';
+    } else {
+      const sorted=[...anoms].sort((a,b)=>b.mag-a.mag);
+      document.getElementById('alist').innerHTML=sorted.map(a=>{
+        const id=a.id||'';
+        return '<div class="ar" onclick="openD(ALL.find(x=>x.id===\''+id+'\'))">' +
+          '<div class="am">M'+a.mag+'</div>' +
+          '<div><div class="ap">'+(a.place||'Unknown')+'</div>' +
+          '<div class="aco2" style="font-size:8px;color:rgba(176,216,216,0.28);margin-top:1px">'+
+          (a.lat||0).toFixed(3)+', '+(a.lon||0).toFixed(3)+' · '+(a.depth||0).toFixed(0)+'km</div></div></div>';
+      }).join('');
+    }
+
+    // Chart 0: mag histogram
+    const bins=[0,0,0,0,0,0];
+    evs.forEach(e=>{const m=e.mag||0;if(m<2)bins[0]++;else if(m<3)bins[1]++;else if(m<4)bins[2]++;else if(m<5)bins[3]++;else if(m<6)bins[4]++;else bins[5]++;});
+    C0.data.datasets[0].data=bins;C0.update('none');
+
+    // Chart 1: kmeans donut
+    const kc={};
+    evs.forEach(e=>{const k='C'+(e.kmeans_cluster||0);kc[k]=(kc[k]||0)+1;});
+    C1.data.labels=Object.keys(kc);C1.data.datasets[0].data=Object.values(kc);C1.update('none');
+
+    // Chart 2: depth
+    const db=[0,0,0,0];
+    evs.forEach(e=>{const d=e.depth||0;if(d<70)db[0]++;else if(d<150)db[1]++;else if(d<300)db[2]++;else db[3]++;});
+    C2.data.datasets[0].data=db;C2.update('none');
+
+    // Chart 3: locations
+    const pc={};
+    evs.forEach(e=>{if(!e.place)return;const s=e.place.split(' of ').pop().split(',')[0].trim().slice(0,15);pc[s]=(pc[s]||0)+1;});
+    const top=Object.entries(pc).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    C3.data.labels=top.map(x=>x[0]);C3.data.datasets[0].data=top.map(x=>x[1]);C3.update('none');
+
+    // Chart 4: scatter
+    const np=[],ap=[];
+    evs.forEach(e=>{
+      if(e.mag==null||e.depth==null)return;
+      const pt={x:e.mag,y:e.depth};
+      if(e.is_anomaly)ap.push(pt);
+      else if(np.length<400)np.push(pt);
+    });
+    C4.data.datasets[0].data=np;C4.data.datasets[1].data=ap;C4.update('none');
+
+    // Zones
+    const ze=Object.entries(zones).filter(x=>x[0].includes('zone')).sort((a,b)=>b[1]-a[1]);
+    const mx=ze.length>0?ze[0][1]:1;
+    document.getElementById('zcnt').textContent=ze.length;
+    if(ze.length===0){
+      document.getElementById('zlist').innerHTML='<div class="em">NO ZONES YET</div>';
+    } else {
+      document.getElementById('zlist').innerHTML=ze.map((entry,i)=>{
+        const z=entry[0],c=entry[1];
+        const pct=Math.round(c/mx*100);
+        const col=COLS[i%COLS.length];
+        return '<div class="zr" onclick="fltZone(\''+z+'\')">' +
+          '<div class="zd" style="background:'+col+'"></div>' +
+          '<div class="zn">'+z+'</div>' +
+          '<div class="zb"><div class="zf" style="width:'+pct+'%;background:'+col+'"></div></div>' +
+          '<div class="zc">'+c+'</div></div>';
+      }).join('');
+    }
+
+  }catch(err){console.error('refresh error:',err);}
+}
+
+async function start(){
+  await refresh();
+  if(!ALL.length){setTimeout(start,3000);}
+  else{setInterval(refresh,15000);}
+}
+start();
+</script>
+</body>
+</html>

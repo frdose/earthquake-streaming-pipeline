@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Spark / Hive runtime output
+*.crc
+_SUCCESS
+metastore_db/
+derby.log
+hive_warehouse/
+hive_query_results/
+earthquake_output/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Reports
+*.docx
